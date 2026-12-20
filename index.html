@@ -151,6 +151,7 @@ const DEF=[0,2,4,5];
 const NEG='vocals, voice, singing, humming, beatbox, mouth sounds, speech, noise';
 const PROV={sa3:{name:'fal.ai',price:'About US$0.04 per generate.'},sa25:{name:'fal.ai',price:'About US$0.20 per generate.'},stab:{name:'Stability',price:'Uses Stability credits.'}};
 
+let sp=null,mode='wk',spOn=false;
 let ctx,master,mic,micGain,rec,origin=0,playing=false,timer=null,nextBeat=0,beatIdx=0,capture=null;
 const T=[];
 const bpm=()=>Math.min(180,Math.max(60,+$('bpm').value||90));
@@ -215,15 +216,25 @@ async function record(t){
   const t0=origin+k*bl,sr=ctx.sampleRate,N=Math.round(loopLen()*sr);
   const lat=Math.round((+$('lat').value||0)/1000*sr);
   capture={t,t0,N,f0:Math.round(t0*sr)+lat,buf:new Float32Array(N)};
-  rec.port.postMessage(true);
+  setRecOn(true);
   t.setState('armed');
+  setTimeout(()=>{if(capture&&!capture.got&&mode==='wk')fallbackSP()},700);
 }
-function cancelCapture(){rec.port.postMessage(false);const t=capture.t;capture=null;t.setState(t.live?'has':'idle')}
+function setRecOn(v){if(mode==='wk')rec.port.postMessage(v);spOn=v&&mode==='sp'}
+function fallbackSP(){
+  rec.port.postMessage(false);mode='sp';
+  if(!sp){
+    sp=ctx.createScriptProcessor(1024,1,1);const z=ctx.createGain();z.gain.value=0;mic.connect(sp);sp.connect(z);z.connect(ctx.destination);
+    sp.onaudioprocess=e=>{if(mode==='sp'&&spOn)onChunk({data:{f:Math.round(e.playbackTime*ctx.sampleRate)-2048,d:e.inputBuffer.getChannelData(0).slice(0)}})};
+  }
+  spOn=!!capture;
+}
+function cancelCapture(){setRecOn(false);const t=capture.t;capture=null;t.setState(t.live?'has':'idle')}
 function onChunk(e){
-  const c=capture;if(!c)return;
+  const c=capture;if(!c)return;c.got=1;
   const {f,d}=e.data,off=f-c.f0;
   for(let i=0;i<d.length;i++){const j=off+i;if(j>=0&&j<c.N)c.buf[j]=d[i]}
-  if(off+d.length>=c.N){rec.port.postMessage(false);capture=null;finish(c)}
+  if(off+d.length>=c.N){setRecOn(false);capture=null;finish(c)}
 }
 function finish(c){
   const {N,buf}=c,F=Math.min(256,N>>3);
@@ -383,6 +394,11 @@ function frame(){
     document.querySelectorAll('#beats i').forEach((d,i)=>d.classList.toggle('on',e>=0&&((b%n)+n)%n===i));
     T.forEach(t=>t.head.style.left=(ph*100)+'%');
     if(capture&&capture.t.state==='armed'&&ctx.currentTime>=capture.t0)capture.t.setState('rec');
+    if(capture&&capture.t.state==='rec'){
+      const pr=(ctx.currentTime-capture.t0)/loopLen();
+      if(pr>1+1.5/loopLen()){const t=capture.t;cancelCapture();t.status('No audio reached the recorder. Tap Rec again; if it repeats, tell Claude.',true)}
+      else capture.t.status(`Recording… ${Math.min(100,Math.round(pr*100))}%`+(mode==='sp'?' (backup recorder)':''));
+    }
   }
   requestAnimationFrame(frame);
 }
