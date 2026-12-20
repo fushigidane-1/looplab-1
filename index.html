@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loop Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111214;--panel:#1b1d21;--line:#2d3037;--ink:#eceef1;--dim:#8d939d;--live:#ff6a2b;--ai:#2ee6d6;--rec:#ff2d55}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Inter,sans-serif;margin:0;line-height:1.05}
+button,select,input,textarea{font:inherit;color:inherit}
+button{touch-action:manipulation;background:#2a2d33;border:1px solid #3b3f47;border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){background:#34383f}
+button:disabled{opacity:.4;cursor:default}
+select,input[type=number],input[type=password],textarea{background:#0d0e10;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;min-height:44px}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+[hidden]{display:none!important}
+label{display:flex;gap:8px;align-items:center}
+.dim{color:var(--dim);font-size:14px;margin:0}
+input[type=range]{accent-color:var(--ai);width:100%;height:28px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:28px 20px 18px;max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{font-size:52px;letter-spacing:.5px}
+.top h1 span{color:var(--ai)}
+.top p{margin:0;max-width:60ch;color:var(--dim)}
+</style>
+<header class="top">
+  <h1>Loop <span>Lab</span></h1>
+  <p>Beatbox or sing a loop on each track. Each one gets turned into real instruments. Slide the fader from your voice to the real thing.</p>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:#0b0c0e;border-block:1px solid var(--line)}
+.transport{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+#play{background:var(--ai);color:#04201d;border:0;font-weight:600;min-width:96px}
+#play.on{background:var(--rec);color:#fff}
+#bpm{width:84px}
+.beats{display:flex;gap:4px;flex-wrap:wrap;flex:1 1 200px}
+.beats i{width:16px;height:16px;border-radius:4px;background:#262930}
+.beats i.b1{margin-left:6px}.beats i:first-child{margin-left:0}
+.beats i.on{background:var(--ai)}
+.beats i.b1.on{background:#fff}
+.settings{max-width:1240px;margin:0 auto;padding:4px 20px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 20px}
+.settings label{flex-direction:column;align-items:stretch;gap:4px;font-size:14px;color:var(--dim)}
+.settings .full{grid-column:1/-1}
+</style>
+<div class="bar">
+  <section class="transport">
+    <button id="play">Play</button>
+    <label>BPM <input id="bpm" type="number" min="60" max="180" value="90"></label>
+    <label>Bars <select id="bars"><option>1</option><option selected>2</option><option>4</option></select></label>
+    <label><input id="click" type="checkbox" checked> Click</label>
+    <label><input id="monitor" type="checkbox"> Hear mic</label>
+    <div id="beats" class="beats" aria-hidden="true"></div>
+    <button id="setBtn" aria-expanded="false">Settings</button>
+  </section>
+  <section id="settings" class="settings" hidden>
+    <label>Sound engine
+      <select id="prov">
+        <option value="sa3">Stable Audio 3 via fal.ai</option>
+        <option value="sa25">Stable Audio 2.5 via fal.ai</option>
+        <option value="stab">Stable Audio 2.5 direct from Stability</option>
+      </select>
+      <span id="price"></span>
+    </label>
+    <label>fal.ai API key <input id="falKey" type="password" autocomplete="off" placeholder="Paste your fal.ai key"></label>
+    <label>Stability API key <input id="stabKey" type="password" autocomplete="off" placeholder="Paste your Stability key"></label>
+    <label>Recording delay fix (ms) <input id="lat" type="number" min="0" max="500" step="1"></label>
+    <p class="dim full">Your keys are saved in this browser only. Wear headphones so the click doesn't bleed into the mic. If your recorded loops sound late against the click, raise the delay fix; if early, lower it. Keys: 1–4 record a track, space plays or stops.</p>
+  </section>
+</div>
+
+<style>
+.tracks{max-width:1240px;margin:0 auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+.trk{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.trk.rec{border-color:var(--rec)}
+.trk.armed{border-color:#ffb020}
+.th{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.th h2{font-size:30px}
+.st{font-size:13px;color:var(--dim);text-align:right}
+.st.err{color:#ff8a8a}
+.wave{position:relative;height:96px;background:#0d0e10;border-radius:8px;overflow:hidden}
+.wave canvas{width:100%;height:100%;display:block}
+.wave .head{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.7;left:0}
+.wave .lbl{position:absolute;left:8px;font-size:11px;color:var(--dim);pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.recb{color:#fff;background:#3a1720;border-color:#6b2333}
+.trk.rec .recb,.trk.armed .recb{background:var(--rec);border-color:var(--rec)}
+.gen{background:#123a37;border-color:#1f6660;color:var(--ai);font-weight:600}
+.trk textarea{width:100%;resize:vertical;font-size:15px}
+.trk select{flex:1}
+.fad{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:#0d0e10;border-radius:10px;padding:8px 12px}
+.fad span{font-family:"Barlow Condensed",sans-serif;font-size:18px}
+.fad span:first-child{color:var(--live)}.fad span:last-child{color:var(--ai)}
+.fad input{height:36px}
+.sm{font-size:14px;color:var(--dim)}
+.sm input[type=range]{width:110px}
+.dl{color:var(--ai);font-size:14px}
+.more summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:32px;display:flex;align-items:center}
+.more>div{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+.s{display:none}
+@media(max-width:600px){
+ .top{padding:14px 12px 8px}.top h1{font-size:34px}.top p{font-size:13px}
+ .transport{padding:8px 10px;gap:8px}.transport label{font-size:14px}#bpm{width:68px}
+ .beats{order:9;flex-basis:100%}.beats i{width:12px;height:12px}
+ .tracks{grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+ .trk{padding:10px;gap:8px;border-radius:12px}
+ .th{flex-direction:column;align-items:start;gap:0}.th h2{font-size:22px}.st{font-size:11px;text-align:left;min-height:2.6em}
+ .wave{height:52px}.wave .lbl{display:none}
+ .row{gap:6px}.row button{flex:1;padding:0 8px}
+ .l{display:none}.s{display:inline}
+ .fad{padding:6px 8px;gap:6px}.fad span{font-size:14px}
+ .more{grid-column:1/-1}
+}
+</style>
+<main id="tracks" class="tracks"></main>
+
+<style>
+.foot{max-width:1240px;margin:0 auto;padding:0 20px 40px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+</style>
+<footer class="foot">
+  <button id="export">Download mix (4 loops, WAV)</button>
+  <p id="msg" class="dim"></p>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('looplab.'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('looplab.'+k,v)}catch(e){}}};
+const PRESETS=[
+  ['Drums','Punchy acoustic drum kit, tight kick, crisp snare, clean hi-hats, dry studio recording',0.7],
+  ['808 drums','Hip hop drum machine, booming 808 kick, sharp clap, fast hi-hats, modern mix',0.7],
+  ['Bass','Deep electric bass guitar, warm round tone, fingerstyle, studio recording',0.75],
+  ['Synth bass','Fat analog synth bass, Moog style, warm and punchy',0.75],
+  ['Keys','Warm Rhodes electric piano, soft chords, studio recording',0.8],
+  ['Synth lead','Bright analog synth lead, saw wave, slight glide',0.75],
+  ['Strings','Lush string section, legato, cinematic hall',0.8],
+  ['Brass','Tight funk brass section, trumpets and saxophone stabs',0.8],
+  ['Guitar','Clean electric guitar, funky rhythm, light chorus',0.8],
+  ['Custom','',0.75]
+];
+const DEF=[0,2,4,5];
+const NEG='vocals, voice, singing, humming, beatbox, mouth sounds, speech, noise';
+const PROV={sa3:{name:'fal.ai',price:'About US$0.04 per generate.'},sa25:{name:'fal.ai',price:'About US$0.20 per generate.'},stab:{name:'Stability',price:'Uses Stability credits.'}};
+
+let ctx,master,mic,micGain,rec,origin=0,playing=false,timer=null,nextBeat=0,beatIdx=0,capture=null;
+const T=[];
+const bpm=()=>Math.min(180,Math.max(60,+$('bpm').value||90));
+const barLen=()=>240/bpm();
+const loopLen=()=>+$('bars').value*barLen();
+
+/* settings */
+for(const k of ['falKey','stabKey','prov','lat']){const v=store.get(k,null);if(v!=null)$(k).value=v;$(k).addEventListener('change',()=>{store.set(k,$(k).value);showPrice()})}
+function showPrice(){$('price').textContent=PROV[$('prov').value].price;$('price').className='dim'}
+showPrice();
+function openSettings(){$('settings').hidden=false;$('setBtn').setAttribute('aria-expanded','true')}
+$('setBtn').onclick=()=>{const s=$('settings');s.hidden=!s.hidden;$('setBtn').setAttribute('aria-expanded',String(!s.hidden))};
+
+/* beats */
+function drawBeats(){const n=+$('bars').value*4;$('beats').innerHTML=Array.from({length:n},(_,i)=>`<i class="${i%4===0?'b1':''}"></i>`).join('')}
+drawBeats();
+function lockTempo(){const has=T.some(t=>t.live);$('bpm').disabled=has;$('bars').disabled=has;$('bpm').title=$('bars').title=has?'Clear all tracks to change tempo or length':''}
+$('bpm').onchange=()=>{$('bpm').value=bpm();if(playing)stop()};
+$('bars').onchange=()=>{drawBeats();if(playing)stop()};
+
+/* audio setup */
+async function ensureCtx(){
+  if(!ctx){
+    ctx=new AudioContext({latencyHint:'interactive'});
+    master=ctx.createGain();master.connect(ctx.destination);
+    if(store.get('lat',null)==null)$('lat').value=Math.round(((ctx.outputLatency||ctx.baseLatency||0.02)+0.012)*1000);
+    T.forEach(t=>t.wire());
+  }
+  try{if(navigator.audioSession&&!mic)navigator.audioSession.type='playback'}catch(e){}
+  if(ctx.state!=='running')await ctx.resume();
+}
+const WK=`class R extends AudioWorkletProcessor{constructor(){super();this.on=false;this.port.onmessage=e=>{this.on=e.data}}process(i){const c=i[0]&&i[0][0];if(this.on&&c)this.port.postMessage({f:currentFrame,d:c.slice(0)});return true}}registerProcessor('rec',R)`;
+async function ensureMic(){
+  if(mic)return;
+  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+  const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WK],{type:'text/javascript'})));
+  mic=ctx.createMediaStreamSource(s);
+  rec=new AudioWorkletNode(ctx,'rec',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+  const z=ctx.createGain();z.gain.value=0;mic.connect(rec);rec.connect(z);z.connect(ctx.destination);
+  micGain=ctx.createGain();micGain.gain.value=$('monitor').checked?1:0;mic.connect(micGain);micGain.connect(master);
+  rec.port.onmessage=onChunk;
+}
+$('monitor').onchange=()=>{if(micGain)micGain.gain.setTargetAtTime($('monitor').checked?1:0,ctx.currentTime,0.02)};
+
+/* transport */
+function start(at){origin=at;playing=true;nextBeat=origin;beatIdx=0;T.forEach(t=>t.startSrc());clearInterval(timer);timer=setInterval(sched,25);$('play').textContent='Stop';$('play').classList.add('on')}
+function stop(){playing=false;clearInterval(timer);T.forEach(t=>t.stopSrc());if(capture)cancelCapture();$('play').textContent='Play';$('play').classList.remove('on');document.querySelectorAll('#beats i').forEach(d=>d.classList.remove('on'))}
+function sched(){const b=60/bpm();while(nextBeat<ctx.currentTime+0.12){if($('click').checked)tick(nextBeat,beatIdx%4===0);nextBeat+=b;beatIdx++}}
+function tick(t,acc){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=acc?1600:1000;g.gain.setValueAtTime(acc?0.3:0.16,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+0.06)}
+$('play').onclick=async()=>{await ensureCtx();playing?stop():start(ctx.currentTime+0.1)};
+
+/* recording */
+async function record(t){
+  await ensureCtx();
+  try{await ensureMic()}catch(e){t.status('Microphone blocked: '+e.message,true);return}
+  if(capture){if(capture.t===t)cancelCapture();return}
+  if(T.some(x=>x.busy&&x===t)){t.status('Wait for this track to finish generating.',true);return}
+  const now=ctx.currentTime;
+  if(!playing)start(now+0.15);
+  const bl=barLen();let k=Math.ceil((now+0.1-origin)/bl);if(k<1)k=1;
+  const t0=origin+k*bl,sr=ctx.sampleRate,N=Math.round(loopLen()*sr);
+  const lat=Math.round((+$('lat').value||0)/1000*sr);
+  capture={t,t0,N,f0:Math.round(t0*sr)+lat,buf:new Float32Array(N)};
+  rec.port.postMessage(true);
+  t.setState('armed');
+}
+function cancelCapture(){rec.port.postMessage(false);const t=capture.t;capture=null;t.setState(t.live?'has':'idle')}
+function onChunk(e){
+  const c=capture;if(!c)return;
+  const {f,d}=e.data,off=f-c.f0;
+  for(let i=0;i<d.length;i++){const j=off+i;if(j>=0&&j<c.N)c.buf[j]=d[i]}
+  if(off+d.length>=c.N){rec.port.postMessage(false);capture=null;finish(c)}
+}
+function finish(c){
+  const {N,buf}=c,F=Math.min(256,N>>3);
+  for(let i=0;i<F;i++){buf[i]*=i/F;buf[N-1-i]*=i/F}
+  let pk=0;for(let i=0;i<N;i++)pk=Math.max(pk,Math.abs(buf[i]));
+  const gain=pk>0.001?0.9/pk:1;
+  const ph=((Math.round((((c.t0-origin)/loopLen())%1)*N))%N+N)%N;
+  const ab=ctx.createBuffer(1,N,ctx.sampleRate),o=ab.getChannelData(0);
+  for(let p=0;p<N;p++)o[p]=buf[(p-ph+N)%N]*gain;
+  c.t.setLive(ab);
+}
+
+/* encoding */
+function encodeWav(chs,rate){
+  const n=chs[0].length,nc=chs.length,b=new ArrayBuffer(44+n*nc*2),v=new DataView(b);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*nc*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nc,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*nc*2,true);v.setUint16(32,nc*2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*nc*2,true);
+  let o=44;for(let i=0;i<n;i++)for(let c=0;c<nc;c++){const s=Math.max(-1,Math.min(1,chs[c][i]));v.setInt16(o,s<0?s*0x8000:s*0x7fff,true);o+=2}
+  return b;
+}
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+async function errText(r){let t='';try{t=await r.text();const j=JSON.parse(t);t=JSON.stringify(j.detail||j.errors||j.message||j.name||j)}catch(e){}return `${r.status} ${t}`.slice(0,240)}
+function friendly(e){return e instanceof TypeError?'Could not reach the provider. Your browser may be blocking it; try opening this page from a local server (see the notes that came with it).':String(e.message||e)}
+function cutLoop(dec,N){
+  const F=Math.min(Math.round(0.012*dec.sampleRate),N>>2);
+  let s=Math.min(N,dec.length-N);if(s<F)s=F;
+  const out=ctx.createBuffer(dec.numberOfChannels,N,dec.sampleRate);
+  for(let c=0;c<dec.numberOfChannels;c++){
+    const src=dec.getChannelData(c),o=out.getChannelData(c);
+    for(let i=0;i<N;i++)o[i]=src[s+i]||0;
+    for(let i=0;i<F;i++){const a=i/F;o[N-F+i]=(src[s+N-F+i]||0)*(1-a)+(src[s-F+i]||0)*a}
+  }
+  return out;
+}
+
+/* tracks */
+class Track{
+  constructor(i){
+    this.i=i;this.live=null;this.ai=null;this.busy=false;this.srcs=[];this.state='idle';
+    const el=document.createElement('article');el.className='trk';
+    el.innerHTML=`<div class="th"><h2>Track ${i+1}</h2><span class="st">Empty</span></div>
+<div class="wave"><canvas></canvas><span class="lbl" style="top:4px">Your voice</span><span class="lbl" style="bottom:4px">Real</span><div class="head"></div></div>
+<div class="row"><button class="recb">● <span class="l">Record</span><span class="s">Rec</span></button><button class="gen" disabled><span class="l">Make it real</span><span class="s">Real</span></button></div>
+<div class="fad"><span>Voice</span><input type="range" class="fader" min="0" max="1" step="0.01" value="0" aria-label="Voice to real fader"><span>Real</span></div>
+<details class="more"><summary>Sound settings</summary><div>
+<label><span class="sm">Sound</span><select class="pre">${PRESETS.map((p,k)=>`<option value="${k}">${p[0]}</option>`).join('')}</select></label>
+<textarea class="prompt" rows="2" aria-label="Describe the sound"></textarea>
+<label class="sm">Change <input type="range" class="chg" min="0.3" max="1" step="0.05"><output></output></label>
+<div class="row sm"><label>Vol <input type="range" class="vol" min="0" max="1.5" step="0.01" value="1"></label><label><input type="checkbox" class="mute"> Mute</label><label><input type="checkbox" class="auto" checked> Auto-make</label><a class="dl" hidden>Download real</a></div>
+<div class="row"><button class="clr" disabled>Clear track</button></div></div></details>`;
+    $('tracks').appendChild(el);
+    const q=s=>el.querySelector(s);
+    Object.assign(this,{el,st:q('.st'),cv:q('canvas'),head:q('.head'),recb:q('.recb'),genb:q('.gen'),clrb:q('.clr'),pre:q('.pre'),prompt:q('.prompt'),chg:q('.chg'),chgOut:q('output'),fader:q('.fader'),vol:q('.vol'),mute:q('.mute'),auto:q('.auto'),dl:q('.dl')});
+    if(matchMedia('(min-width:601px)').matches)q('.more').open=true;
+    this.pre.value=DEF[i];this.applyPreset();
+    this.pre.onchange=()=>this.applyPreset();
+    this.chg.oninput=()=>this.chgOut.textContent=(+this.chg.value).toFixed(2);
+    this.recb.onclick=()=>record(this);
+    this.genb.onclick=()=>this.gen();
+    this.clrb.onclick=()=>this.clear();
+    for(const c of [this.fader,this.vol,this.mute])c.oninput=()=>this.mix();
+    new ResizeObserver(()=>this.draw()).observe(this.cv);
+  }
+  applyPreset(){const p=PRESETS[+this.pre.value];if(p[1])this.prompt.value=p[1];this.chg.value=p[2];this.chgOut.textContent=p[2].toFixed(2)}
+  wire(){this.lg=ctx.createGain();this.ag=ctx.createGain();this.vg=ctx.createGain();this.lg.connect(this.vg);this.ag.connect(this.vg);this.vg.connect(master);this.mix()}
+  gains(){const x=+this.fader.value;return[Math.cos(x*Math.PI/2),Math.sin(x*Math.PI/2),this.mute.checked?0:+this.vol.value]}
+  mix(){if(!ctx)return;const [l,a,v]=this.gains(),t=ctx.currentTime;this.lg.gain.setTargetAtTime(l,t,0.02);this.ag.gain.setTargetAtTime(this.ai?a:0,t,0.02);this.vg.gain.setTargetAtTime(v,t,0.02)}
+  startSrc(){
+    this.stopSrc();if(!playing)return;
+    for(const [b,g] of [[this.live,this.lg],[this.ai,this.ag]]){
+      if(!b)continue;
+      const s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.connect(g);
+      const when=Math.max(ctx.currentTime+0.03,origin),off=(((when-origin)%b.duration)+b.duration)%b.duration;
+      s.start(when,off);this.srcs.push(s);
+    }
+  }
+  stopSrc(){this.srcs.forEach(s=>{try{s.stop()}catch(e){}});this.srcs=[]}
+  status(m,err){this.st.textContent=m;this.st.classList.toggle('err',!!err)}
+  setState(s){
+    this.state=s;this.el.classList.toggle('rec',s==='rec');this.el.classList.toggle('armed',s==='armed');
+    this.recb.innerHTML=s==='armed'||s==='rec'?'■ <span class="l">Cancel</span><span class="s">Stop</span>':'● <span class="l">Record</span><span class="s">Rec</span>';
+    this.status({idle:'Empty',armed:'Get ready: recording starts on the next bar',rec:'Recording…',has:'Your loop'}[s]);
+  }
+  setLive(ab){
+    this.live=ab;this.ai=null;this.fader.value=0;this.dl.hidden=true;
+    this.setState('has');this.genb.disabled=false;this.clrb.disabled=false;
+    lockTempo();this.mix();this.startSrc();this.draw();
+    const p=$('prov').value,key=p==='stab'?$('stabKey').value:$('falKey').value;
+    if(this.auto.checked&&key.trim())this.gen();
+  }
+  setAi(ab){
+    this.ai=ab;this.mix();this.startSrc();this.draw();
+    if(this.dl.href)URL.revokeObjectURL(this.dl.href);
+    this.dl.href=URL.createObjectURL(new Blob([encodeWav(Array.from({length:ab.numberOfChannels},(_,c)=>ab.getChannelData(c)),ab.sampleRate)],{type:'audio/wav'}));
+    this.dl.download=`track-${this.i+1}-real.wav`;this.dl.hidden=false;
+  }
+  clear(){if(capture&&capture.t===this)cancelCapture();this.stopSrc();this.live=this.ai=null;this.fader.value=0;this.dl.hidden=true;this.genb.disabled=this.clrb.disabled=true;this.setState('idle');lockTempo();this.draw()}
+  async gen(){
+    if(!this.live||this.busy)return;
+    const p=$('prov').value,key=(p==='stab'?$('stabKey').value:$('falKey').value).trim();
+    if(!key){this.status('Add your API key in Settings first',true);openSettings();return}
+    const prompt=this.prompt.value.trim()||'Real instruments, studio recording';
+    const chg=+this.chg.value;
+    this.busy=true;this.genb.disabled=true;this.genb.textContent='…';this.status('Sending to '+PROV[p].name+'…');
+    const t0=performance.now();
+    try{
+      const N=this.live.length,L=this.live.duration,reps=Math.max(3,Math.min(16,Math.ceil(8/L)));
+      const d=this.live.getChannelData(0),all=new Float32Array(N*reps);
+      for(let r=0;r<reps;r++)all.set(d,r*N);
+      const wav=encodeWav([all],this.live.sampleRate),total=reps*L;
+      let bytes;
+      if(p==='stab'){
+        const fd=new FormData();
+        fd.append('audio',new Blob([wav],{type:'audio/wav'}),'loop.wav');
+        fd.append('prompt',prompt);fd.append('model','stable-audio-2.5');fd.append('strength',String(chg));
+        fd.append('duration',String(Math.min(190,Math.ceil(total))));fd.append('output_format','wav');
+        const r=await fetch('https://api.stability.ai/v2beta/audio/stable-audio-2/audio-to-audio',{method:'POST',headers:{Authorization:'Bearer '+key,Accept:'audio/*'},body:fd});
+        if(!r.ok)throw new Error(await errText(r));
+        bytes=await r.arrayBuffer();
+      }else{
+        const audio_url='data:audio/wav;base64,'+b64(wav);
+        const url=p==='sa3'?'https://fal.run/fal-ai/stable-audio-3/medium/audio-to-audio':'https://fal.run/fal-ai/stable-audio-25/audio-to-audio';
+        const body=p==='sa3'?{prompt,audio_url,negative_prompt:NEG,duration:+total.toFixed(3),init_noise_level:chg,output_format:'wav'}:{prompt,audio_url,strength:chg,total_seconds:Math.min(190,Math.ceil(total))};
+        const r=await fetch(url,{method:'POST',headers:{Authorization:'Key '+key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+        if(!r.ok)throw new Error(await errText(r));
+        const j=await r.json(),u=j.audio&&j.audio.url;
+        if(!u)throw new Error('No audio came back');
+        this.status('Downloading result…');
+        const a=await fetch(u);if(!a.ok)throw new Error('Download failed: '+a.status);
+        bytes=await a.arrayBuffer();
+      }
+      this.status('Fitting to your loop…');
+      const dec=await ctx.decodeAudioData(bytes);
+      this.setAi(cutLoop(dec,N));
+      this.status(`Ready in ${Math.round((performance.now()-t0)/1000)} s. Slide the fader.`);
+    }catch(e){this.status(friendly(e),true)}
+    finally{this.busy=false;this.genb.disabled=!this.live;this.genb.innerHTML='<span class="l">Make it real</span><span class="s">Real</span>'}
+  }
+  draw(){
+    const c=this.cv,dpr=devicePixelRatio||1,w=c.clientWidth*dpr|0,h=c.clientHeight*dpr|0;
+    if(!w)return;c.width=w;c.height=h;
+    const g=c.getContext('2d');g.clearRect(0,0,w,h);
+    g.fillStyle='#22252b';g.fillRect(0,h/2,w,1);
+    const lane=(b,col,y0,hh)=>{if(!b)return;const d=b.getChannelData(0),step=d.length/w;g.fillStyle=col;
+      for(let x=0;x<w;x++){let mx=0;const s=x*step|0,e=Math.min(d.length,(x+1)*step|0);for(let i=s;i<e;i++){const v=Math.abs(d[i]);if(v>mx)mx=v}const bh=Math.max(1,mx*hh*0.9);g.fillRect(x,y0+(hh-bh)/2,1,bh)}};
+    lane(this.live,'#ff6a2b',0,h/2);lane(this.ai,'#2ee6d6',h/2,h/2);
+  }
+}
+for(let i=0;i<4;i++)T.push(new Track(i));
+
+/* animation */
+function frame(){
+  if(playing&&ctx){
+    const e=ctx.currentTime-origin-(ctx.outputLatency||0),n=+$('bars').value*4,b=Math.floor(e/(60/bpm()));
+    const ph=e>=0?(e/loopLen())%1:0;
+    document.querySelectorAll('#beats i').forEach((d,i)=>d.classList.toggle('on',e>=0&&((b%n)+n)%n===i));
+    T.forEach(t=>t.head.style.left=(ph*100)+'%');
+    if(capture&&capture.t.state==='armed'&&ctx.currentTime>=capture.t0)capture.t.setState('rec');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* export */
+$('export').onclick=async()=>{
+  const has=T.filter(t=>t.live);if(!has.length){$('msg').textContent='Record something first.';return}
+  await ensureCtx();
+  const N=has[0].live.length,reps=4,sr=ctx.sampleRate,oc=new OfflineAudioContext(2,N*reps,sr);
+  for(const t of has){
+    const [l,a,v]=t.gains(),vg=oc.createGain();vg.gain.value=v;vg.connect(oc.destination);
+    for(const [b,gn] of [[t.live,l],[t.ai,a]]){if(!b||gn<0.001)continue;const s=oc.createBufferSource(),g=oc.createGain();s.buffer=b;s.loop=true;g.gain.value=gn;s.connect(g);g.connect(vg);s.start(0);s.stop(N*reps/sr)}
+  }
+  $('msg').textContent='Rendering…';
+  const r=await oc.startRendering();
+  const l=r.getChannelData(0),rr=r.getChannelData(1);let pk=0;for(let i=0;i<l.length;i++)pk=Math.max(pk,Math.abs(l[i]),Math.abs(rr[i]));
+  if(pk>0.99){const k=0.99/pk;for(let i=0;i<l.length;i++){l[i]*=k;rr[i]*=k}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([encodeWav([l,rr],sr)],{type:'audio/wav'}));a.download='loop-lab-mix.wav';document.body.appendChild(a);a.click();a.remove();
+  $('msg').textContent='Mix downloaded.';
+};
+
+/* keys */
+addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(e.code==='Space'){e.preventDefault();$('play').click()}
+  const k=+e.key;if(k>=1&&k<=4)record(T[k-1]);
+});
+}
+</script>
+</body>
+</html>
